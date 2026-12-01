@@ -6,9 +6,9 @@
     <meta name="google" content="notranslate">
     <title>Kreator Ikon PRO - EduBox AI</title>
     <!-- Biblioteki React i Tailwind z sieci -->
-    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap');
@@ -45,7 +45,7 @@
                 Wand2: <path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.21 1.21 0 0 0 1.72 0L21.64 5.36a1.21 1.21 0 0 0 0-1.72ZM14 7l3 3M5 6v1M19 2v1M10 2v2M7 10H6M22 9h-2M15 2h1"/>,
                 Type: (<><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></>),
                 Lock: (<><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></>),
-                Key: <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3y-3.5L15.5 7.5z"/>,
+                Key: <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>,
                 Windows: (<><path d="M3 12L3 4.5L10.5 3.5L10.5 12L3 12Z"/><path d="M11.5 3.5L21 2L21 12L11.5 12L11.5 3.5Z"/><path d="M3 13L10.5 13L10.5 20.5L3 19.5L3 13Z"/><path d="M11.5 13L21 13L21 22L11.5 20.5L11.5 13Z"/></>),
                 Eraser: <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21H7Z"/>
             };
@@ -56,61 +56,149 @@
             );
         };
 
-        // --- KONWERTER PNG DO ICO ---
+        // --- KONWERTER PNG DO ICO (kilka rozmiarów w jednym pliku) ---
+        // Windows wybiera rozmiar sam (16 px na pasku, 32/48 na pulpicie, 256 w dużych ikonach).
+        // Z samym 256 px system zmniejszał obrazek po swojemu i mała ikona wychodziła rozmyta.
+        const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+        const canvasToPngBytes = (canvas) => new Promise((resolve) => {
+            canvas.toBlob((blob) => blob.arrayBuffer().then(b => resolve(new Uint8Array(b))), 'image/png');
+        });
+        const resizeCanvas = (src, size) => {
+            // Zmniejszanie po połowie daje ostrzejszy wynik niż jeden skok 512 → 16.
+            let cur = src;
+            while (cur.width / 2 >= size) {
+                const half = document.createElement('canvas');
+                half.width = half.height = Math.round(cur.width / 2);
+                const hctx = half.getContext('2d');
+                hctx.imageSmoothingQuality = 'high';
+                hctx.drawImage(cur, 0, 0, half.width, half.height);
+                cur = half;
+            }
+            const out = document.createElement('canvas');
+            out.width = out.height = size;
+            const octx = out.getContext('2d');
+            octx.imageSmoothingQuality = 'high';
+            octx.drawImage(cur, 0, 0, size, size);
+            return out;
+        };
         const convertToICO = async (canvas) => {
-            return new Promise((resolve) => {
-                const offCanvas = document.createElement('canvas');
-                offCanvas.width = 256; offCanvas.height = 256;
-                const offCtx = offCanvas.getContext('2d');
-                offCtx.drawImage(canvas, 0, 0, 256, 256);
-
-                offCanvas.toBlob((blob) => {
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                        const pngData = new Uint8Array(e.target.result);
-                        const pngSize = pngData.length;
-                        const buffer = new ArrayBuffer(6 + 16 + pngSize);
-                        const view = new DataView(buffer);
-                        view.setUint16(0, 0, true); view.setUint16(2, 1, true); view.setUint16(4, 1, true);
-                        view.setUint8(6, 0); view.setUint8(7, 0); view.setUint8(8, 0); view.setUint8(9, 0);
-                        view.setUint16(10, 1, true); view.setUint16(12, 32, true); view.setUint32(14, pngSize, true); view.setUint32(18, 22, true);
-                        const u8View = new Uint8Array(buffer); u8View.set(pngData, 22);
-                        resolve(new Blob([buffer], { type: 'image/x-icon' }));
-                    };
-                    reader.readAsArrayBuffer(blob);
-                }, 'image/png');
+            const images = [];
+            for (const size of ICO_SIZES) images.push({ size, data: await canvasToPngBytes(resizeCanvas(canvas, size)) });
+            const headerSize = 6 + 16 * images.length;
+            const total = headerSize + images.reduce((s, i) => s + i.data.length, 0);
+            const buffer = new ArrayBuffer(total);
+            const view = new DataView(buffer);
+            const u8 = new Uint8Array(buffer);
+            view.setUint16(0, 0, true); view.setUint16(2, 1, true); view.setUint16(4, images.length, true);
+            let offset = headerSize;
+            images.forEach((img, i) => {
+                const e = 6 + 16 * i;
+                view.setUint8(e, img.size >= 256 ? 0 : img.size);
+                view.setUint8(e + 1, img.size >= 256 ? 0 : img.size);
+                view.setUint8(e + 2, 0); view.setUint8(e + 3, 0);
+                view.setUint16(e + 4, 1, true); view.setUint16(e + 6, 32, true);
+                view.setUint32(e + 8, img.data.length, true); view.setUint32(e + 12, offset, true);
+                u8.set(img.data, offset);
+                offset += img.data.length;
             });
+            return new Blob([buffer], { type: 'image/x-icon' });
         };
 
-        // --- MAGICZNA GUMKA ---
-        const processWithEraser = async (imageUrl) => {
-            return new Promise(async (resolve) => {
-                try {
-                    const res = await fetch(imageUrl);
-                    const blob = await res.blob();
-                    const localUrl = URL.createObjectURL(blob);
-                    const img = new Image();
-                    img.crossOrigin = "anonymous";
-                    img.onload = () => {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = img.width; canvas.height = img.height;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0);
-                        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const data = imageData.data;
-                        for (let i = 0; i < data.length; i += 4) {
-                            const r = data[i], g = data[i+1], b = data[i+2];
-                            if (r > 240 && g > 240 && b > 240) data[i+3] = 0;
-                            else if (r > 210 && g > 210 && b > 210) data[i+3] = (255 - Math.max(r,g,b)) * 4;
-                        }
-                        ctx.putImageData(imageData, 0, 0);
-                        resolve(canvas.toDataURL('image/png'));
-                        URL.revokeObjectURL(localUrl);
-                    };
-                    img.src = localUrl;
-                } catch (e) { resolve(imageUrl); }
-            });
+        // --- WCZYTANIE OBRAZKA AI + MAGICZNA GUMKA + KADROWANIE ---
+        const loadImage = (src) => new Promise((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('Nie udało się wczytać obrazka.'));
+            img.src = src;
+        });
+
+        // Gumka usuwa tło "zalewaniem" od krawędzi: znika tylko białe tło połączone z brzegiem obrazka.
+        // Dawna gumka czyściła KAŻDY jasny piksel – dziury w białych oczach sowy, kartkach, chmurkach i odblaskach.
+        const floodEraseBackground = (ctx, w, h) => {
+            const imageData = ctx.getImageData(0, 0, w, h);
+            const d = imageData.data;
+            const isBg = (p) => { const i = p * 4; return d[i + 3] > 0 && d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225; };
+            const seen = new Uint8Array(w * h);
+            const stack = [];
+            for (let x = 0; x < w; x++) { stack.push(x, x + (h - 1) * w); }
+            for (let y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
+            while (stack.length) {
+                const p = stack.pop();
+                if (seen[p] || !isBg(p)) continue;
+                seen[p] = 1;
+                const x = p % w, y = (p / w) | 0;
+                if (x > 0) stack.push(p - 1);
+                if (x < w - 1) stack.push(p + 1);
+                if (y > 0) stack.push(p - w);
+                if (y < h - 1) stack.push(p + w);
+            }
+            for (let p = 0; p < w * h; p++) {
+                const i = p * 4;
+                if (seen[p]) { d[i + 3] = 0; continue; }
+                // Miękka krawędź: piksel obiektu tuż przy usuniętym tle, jasny = półprzezroczysty (bez białej obwódki).
+                const x = p % w, y = (p / w) | 0;
+                const nearBg = (x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (y > 0 && seen[p - w]) || (y < h - 1 && seen[p + w]);
+                if (nearBg) {
+                    const light = Math.min(d[i], d[i + 1], d[i + 2]);
+                    if (light > 180) d[i + 3] = Math.round(d[i + 3] * (255 - light) / 75);
+                }
+            }
+            ctx.putImageData(imageData, 0, 0);
         };
+
+        const hasTransparency = (ctx, w, h) => {
+            const d = ctx.getImageData(0, 0, w, h).data;
+            const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + w - 1) * 4];
+            return corners.every(i => d[i + 3] < 20);
+        };
+
+        // Przycina do obrysu obiektu, żeby ikona wypełniała kafelek równo, niezależnie od tego, ile luzu zostawił model.
+        const trimToContent = (canvas) => {
+            const ctx = canvas.getContext('2d');
+            const { width: w, height: h } = canvas;
+            const d = ctx.getImageData(0, 0, w, h).data;
+            let minX = w, minY = h, maxX = -1, maxY = -1;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                if (d[(y * w + x) * 4 + 3] > 24) {
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }
+            }
+            if (maxX < 0) return canvas;
+            const cw = maxX - minX + 1, ch = maxY - minY + 1;
+            const side = Math.max(cw, ch);
+            const out = document.createElement('canvas');
+            out.width = out.height = side;
+            out.getContext('2d').drawImage(canvas, minX, minY, cw, ch, (side - cw) / 2, (side - ch) / 2, cw, ch);
+            return out;
+        };
+
+        const prepareAiImage = async (imageUrl, removeBg) => {
+            // fetch → blob: obrazek z fal.media przez blob URL, żeby canvas nie był "skażony" (getImageData działa).
+            const res = await fetch(imageUrl);
+            if (!res.ok) throw new Error('Nie udało się pobrać obrazka.');
+            const localUrl = URL.createObjectURL(await res.blob());
+            try {
+                const img = await loadImage(localUrl);
+                const canvas = document.createElement('canvas');
+                canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                ctx.drawImage(img, 0, 0);
+                if (!removeBg) return canvas;
+                if (!hasTransparency(ctx, canvas.width, canvas.height)) floodEraseBackground(ctx, canvas.width, canvas.height);
+                const trimmed = trimToContent(canvas);
+                trimmed.__trimmed = true;
+                return trimmed;
+            } finally {
+                URL.revokeObjectURL(localUrl);
+            }
+        };
+
+        const AI_STYLES = [
+            { id: '3d', label: '3D błysk', hint: 'miękkie, błyszczące 3D' },
+            { id: 'flat', label: 'Płaska', hint: 'czysta, czytelna w małym rozmiarze' },
+        ];
 
         function App() {
             const canvasRef = useRef(null);
@@ -127,6 +215,8 @@
             const [isGenerating, setIsGenerating] = useState(false);
             const [aiImageObj, setAiImageObj] = useState(null);
             const [removeAiBg, setRemoveAiBg] = useState(true);
+            const [aiStyle, setAiStyle] = useState('3d');
+            const [aiError, setAiError] = useState('');
 
             const CANVAS_SIZE = 512;
 
@@ -156,10 +246,10 @@
                     ctx.textBaseline = "middle";
                     ctx.fillText(iconText, 256, 275);
                 } else if (aiImageObj) {
-                    // IDEALNE CENTROWANIE I SKALA
-                    const padding = 15; 
-                    const drawSize = CANVAS_SIZE - (padding * 2);
+                    // Obiekt przycięty do obrysu: ok. 72% kafelka (Windows/Android tak kadrują ikony), bez gumki – cały obrazek.
+                    const drawSize = aiImageObj.__trimmed ? Math.round(CANVAS_SIZE * 0.72) : CANVAS_SIZE;
                     const pos = (CANVAS_SIZE - drawSize) / 2;
+                    ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(aiImageObj, pos, pos, drawSize, drawSize);
                 }
                 ctx.restore();
@@ -168,38 +258,29 @@
             useEffect(() => { redraw(); }, [bgColor, cornerRadius, iconText, textColor, aiImageObj, activeTab]);
 
             const handleGenerate = async () => {
-                if (!aiPrompt.trim()) return;
+                const subject = aiPrompt.trim();
+                if (!subject) return;
                 setIsGenerating(true);
-                
-                let translated = aiPrompt;
-                
-                // 1. NIEZAWODNE TŁUMACZENIE GOOGLE
+                setAiError('');
                 try {
-                    const transRes = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=pl&tl=en&dt=t&q=${encodeURIComponent(aiPrompt)}`);
-                    if (transRes.ok) {
-                        const transData = await transRes.json();
-                        translated = transData[0][0][0];
-                    }
-                } catch(e) { console.log("Błąd tłumaczenia"); }
-
-                // 2. MOCNY PROMPT (Bezwzględny przedmiot)
-                const finalPrompt = `MAIN SUBJECT: ${translated}. STRICT INSTRUCTION: Draw exactly the main subject, do not replace it. STYLE: single object centered icon, professional flat vector art, isolated on pure white background, high quality, minimalist graphics.`;
-
-                try {
+                    // Bez tłumacza: model rozumie polski, a tłumaczenie bez kontekstu psuło słowa wieloznaczne.
+                    const ctrl = new AbortController();
+                    const timer = setTimeout(() => ctrl.abort(), 120000);
                     const res = await fetch('/api/generate', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: finalPrompt })
+                        body: JSON.stringify({ subject, style: aiStyle }),
+                        signal: ctrl.signal
                     });
-                    const data = await res.json();
-                    let url = data.imageUrl;
-                    if (removeAiBg) url = await processWithEraser(url);
-                    
-                    const img = new Image();
-                    img.crossOrigin = "anonymous";
-                    img.onload = () => { setAiImageObj(img); setIsGenerating(false); };
-                    img.src = url;
-                } catch (e) { setIsGenerating(false); alert("Błąd serwera AI."); }
+                    clearTimeout(timer);
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.imageUrl) throw new Error(data.message || 'Serwer nie oddał obrazka.');
+                    setAiImageObj(await prepareAiImage(data.imageUrl, removeAiBg));
+                } catch (e) {
+                    setAiError(e.name === 'AbortError' ? 'Rysowanie trwa za długo – spróbuj jeszcze raz.' : (e.message || 'Błąd serwera AI.'));
+                } finally {
+                    setIsGenerating(false);
+                }
             };
 
             const download = async (format) => {
@@ -266,8 +347,20 @@
                                             </div>
                                         ) : (
                                             <div className="space-y-5">
-                                                <textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} placeholder="Co narysować? np. Plecak, globus, sowa..." className="w-full p-5 border-2 border-purple-100 rounded-2xl text-sm outline-none resize-none focus:border-purple-400 transition-all h-28" />
+                                                <textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={140} placeholder="Co narysować? np. plecak, globus, sowa w okularach..." className="w-full p-5 border-2 border-purple-100 rounded-2xl text-sm outline-none resize-none focus:border-purple-400 transition-all h-28" />
                                                 
+                                                <div>
+                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Styl ikony</label>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        {AI_STYLES.map(st => (
+                                                            <button key={st.id} type="button" aria-pressed={aiStyle === st.id} onClick={() => setAiStyle(st.id)} className={`p-3 rounded-2xl border-2 text-left transition-all ${aiStyle === st.id ? 'border-purple-500 bg-purple-50' : 'border-slate-100 bg-white hover:border-purple-200'}`}>
+                                                                <span className="block text-sm font-black text-slate-800">{st.label}</span>
+                                                                <span className="block text-[11px] text-slate-500 leading-tight">{st.hint}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
                                                 <div className="flex items-center justify-between bg-purple-50 p-4 rounded-2xl border border-purple-100 shadow-inner">
                                                     <div className="flex items-center gap-3">
                                                         <div className="bg-white p-2 rounded-lg shadow-sm text-purple-600"><Icon name="Eraser" size={20}/></div>
@@ -281,8 +374,9 @@
                                                 </div>
 
                                                 <button onClick={handleGenerate} disabled={isGenerating} className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-5 rounded-3xl font-black text-sm uppercase tracking-widest shadow-xl shadow-purple-200 transition-all flex items-center justify-center gap-3 active:scale-95 disabled:grayscale">
-                                                    {isGenerating ? "⏳ TŁUMACZENIE I RYSOWANIE..." : <><Icon name="Wand2" size={20}/><span>Generuj Ikonę AI</span></>}
+                                                    {isGenerating ? "⏳ RYSUJĘ (ok. 20 s)..." : <><Icon name="Wand2" size={20}/><span>Generuj Ikonę AI</span></>}
                                                 </button>
+                                                {aiError && <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 border border-red-100 rounded-2xl p-3">{aiError}</p>}
                                             </div>
                                         )}
                                     </div>
